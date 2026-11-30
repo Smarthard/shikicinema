@@ -2,11 +2,9 @@ import { DatePipe, UpperCasePipe } from '@angular/common';
 import {
     Component,
     computed,
-    inject,
     input,
     output,
     ViewEncapsulation,
-    Injector,
 } from '@angular/core';
 import {
     IonButton,
@@ -21,7 +19,6 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { ImageCardComponent } from '@app/shared/components/image-card';
 import { ShikimoriMediaNamePipe } from '@app/shared/pipes/shikimori-media-name/shikimori-media-name.pipe';
 import { AnimeBriefInfoInterface } from '@app/shared/types/shikimori';
-import { injectShikimoriDomain } from '@app/shared/utils/inject-shikimori-domain.function';
 import { ResultOpenTarget, SearchbarResult } from '@app/shared/types';
 
 @Component({
@@ -47,14 +44,12 @@ import { ResultOpenTarget, SearchbarResult } from '@app/shared/types';
     }
 })
 export class SearchbarResultItemComponent {
-    private readonly injector = inject(Injector);
-
     readonly item = input.required<AnimeBriefInfoInterface>();
     readonly isOriginalNameFirst = input(false);
 
     readonly open = output<[SearchbarResult, ResultOpenTarget]>();
 
-    readonly posterUrl = computed(() => injectShikimoriDomain(this.item().image.original, this.injector));
+    readonly posterUrl = computed(() => `https://smarthard.net/static/animes/${this.item().id}.avif`);
     protected readonly firstMediaName = computed(() => this.isOriginalNameFirst() ? 'original' : 'russian');
     protected readonly secondMediaName = computed(() => !this.isOriginalNameFirst() ? 'original' : 'russian');
 
