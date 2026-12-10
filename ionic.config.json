@@ -6,6 +6,7 @@
     "type": "angular",
     "hooks": {
         "serve:before": "./extension-webpack.hook.js",
-        "build:before": "./extension-webpack.hook.js"
+        "build:before": "./extension-webpack.hook.js",
+        "build:after": "./ngx-scrollbar-workaround.hook.js"
     }
 }
