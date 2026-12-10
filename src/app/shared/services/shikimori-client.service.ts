@@ -60,7 +60,7 @@ export class ShikimoriClient {
 
         return this.shikimoriDomain$.pipe(
             take(1),
-            switchMap((domain) => this.http.post<Credentials>(`${domain}/oauth/token`, null, { params })
+            switchMap((domain) => this.http.post<Credentials>(`${domain}/oauth/token`, params)
                 .pipe(map(toShikimoriCredentials)),
             ),
         );
@@ -75,7 +75,7 @@ export class ShikimoriClient {
 
         return this.shikimoriDomain$.pipe(
             take(1),
-            switchMap((domain) => this.http.post<Credentials>(`${domain}/oauth/token`, null, { params })
+            switchMap((domain) => this.http.post<Credentials>(`${domain}/oauth/token`, params)
                 .pipe(map(toShikimoriCredentials)),
             ),
         );
