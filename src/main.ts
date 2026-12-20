@@ -1,11 +1,7 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { enableProdMode, provideZonelessChangeDetection } from '@angular/core';
 import { provideAnimations } from '@angular/platform-browser/animations';
-import {
-    provideHttpClient,
-    withFetch,
-    withInterceptors,
-} from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideIonicAngular } from '@ionic/angular';
 import { provideScrollbarPolyfill } from 'ngx-scrollbar';
 
@@ -42,7 +38,6 @@ bootstrapApplication(AppComponent, {
         provideTranslocoRoot(),
         provideScrollbarPolyfill('assets/scroll-timeline-polyfill.js'),
         provideHttpClient(
-            withFetch(),
             withInterceptors([
                 cachedAnimeInterceptor,
                 shikicinemaApiInterceptor,

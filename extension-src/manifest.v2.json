@@ -31,6 +31,8 @@
           "*://shikimori.one/*",
           "*://shikimori.me/*",
           "*://shikimori.io/*",
+          "*://shikimori.co/*",
+          "*://shiki-mori.com/*",
           "*://shiki.one/*"
         ],
         "js": [
@@ -60,6 +62,8 @@
       "https://shikimori.one/*",
       "https://shikimori.me/*",
       "https://shikimori.io/*",
+      "https://shikimori.co/*",
+      "https://shiki-mori.com/*",
       "https://shiki.one/*",
       "https://smarthard.net/*",
       "https://kodik-api.com/*",

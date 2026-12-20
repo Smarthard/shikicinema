@@ -70,16 +70,15 @@ export const shikimoriApiInterceptor: HttpInterceptorFn = (request, next) => {
         );
     }
 
-
-    // Обрабатываем запросы в Шикимори, КРОМЕ запросов на обновление токенов
-    if (!request?.url?.startsWith('https://shikimori') || request?.params?.get('refresh_token')) {
-        return next(request);
-    }
-
     const { shikimoriBearerToken } = persistenceService.getItem<AuthStoreInterface>('auth');
 
     if (shikimoriBearerToken) {
         request = attachAccessToken(request, shikimoriBearerToken);
+    }
+
+    // Обрабатываем запросы в Шикимори, КРОМЕ запросов на обновление токенов
+    if (!request?.url?.startsWith('https://shiki') || request?.params?.get('refresh_token')) {
+        return next(request);
     }
 
     return next(request).pipe(
