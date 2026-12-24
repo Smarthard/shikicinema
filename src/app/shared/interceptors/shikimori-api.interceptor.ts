@@ -15,6 +15,7 @@ import {
     catchError,
     last,
     switchMap,
+    take,
     tap,
 } from 'rxjs/operators';
 import { inject } from '@angular/core';
@@ -23,12 +24,20 @@ import { AuthStoreInterface, ShikimoriCredentials } from '@app/store/auth/types/
 import { PersistenceService } from '@app/shared/services/persistence.service';
 import { ShikimoriClient } from '@app/shared/services/shikimori-client.service';
 import { attachAccessToken } from '@app/shared/utils/attach-access-token.function';
-import { changeShikimoriCredentialsAction, logoutShikimoriAction } from '@app/store/auth/actions/auth.actions';
+import {
+    authShikimoriAction,
+    authShikimoriFailureAction,
+    authShikimoriSuccessAction,
+    changeShikimoriCredentialsAction,
+    logoutShikimoriAction,
+} from '@app/store/auth/actions/auth.actions';
+import { Actions, ofType } from '@ngrx/effects';
 
 
 export const shikimoriApiInterceptor: HttpInterceptorFn = (request, next) => {
     const shikimoriClient = inject(ShikimoriClient);
     const persistenceService = inject(PersistenceService);
+    const actions = inject(Actions);
     const store = inject(Store);
 
     let isRefreshing = false;
@@ -50,35 +59,49 @@ export const shikimoriApiInterceptor: HttpInterceptorFn = (request, next) => {
 
         const { shikimoriRefreshToken } = persistenceService.getItem<AuthStoreInterface>('auth');
 
-        return shikimoriClient.refreshToken(shikimoriRefreshToken).pipe(
-            tap((credentials) => store.dispatch(changeShikimoriCredentialsAction({ credentials }))),
-            switchMap(({ shikimoriBearerToken }: ShikimoriCredentials) => {
-                isRefreshing = false;
-                refreshTokenSubject$.next(shikimoriBearerToken);
-                refreshTokenSubject$.complete();
+        if (shikimoriRefreshToken) {
+            return shikimoriClient.refreshToken(shikimoriRefreshToken).pipe(
+                tap((credentials) => store.dispatch(changeShikimoriCredentialsAction({ credentials }))),
+                switchMap(({ shikimoriBearerToken }: ShikimoriCredentials) => {
+                    isRefreshing = false;
+                    refreshTokenSubject$.next(shikimoriBearerToken);
+                    refreshTokenSubject$.complete();
+    
+                    return next(attachAccessToken(request, shikimoriBearerToken));
+                }),
+                catchError((err: unknown) => {
+                    isRefreshing = false;
+                    refreshTokenSubject$.next('');
+                    refreshTokenSubject$.complete();
+                    store.dispatch(logoutShikimoriAction());
+    
+                    return throwError(() => err);
+                }),
+            );
+        } else {
+            store.dispatch(authShikimoriAction());
 
-                return next(attachAccessToken(request, shikimoriBearerToken));
-            }),
-            catchError((err: unknown) => {
-                isRefreshing = false;
-                refreshTokenSubject$.next('');
-                refreshTokenSubject$.complete();
-                store.dispatch(logoutShikimoriAction());
+            return actions.pipe(
+                ofType(
+                    authShikimoriSuccessAction,
+                    authShikimoriFailureAction,
+                ),
+                take(1),
+                ofType(authShikimoriSuccessAction),
+                switchMap(({ credentials }) => next(attachAccessToken(request, credentials.shikimoriBearerToken))),
+            )
+        }
+    }
 
-                return throwError(() => err);
-            }),
-        );
+    // Обрабатываем запросы НЕ В Шикимори
+    if (!request?.url?.startsWith('https://shiki')) {
+        return next(request);
     }
 
     const { shikimoriBearerToken } = persistenceService.getItem<AuthStoreInterface>('auth');
 
     if (shikimoriBearerToken) {
         request = attachAccessToken(request, shikimoriBearerToken);
-    }
-
-    // Обрабатываем запросы в Шикимори, КРОМЕ запросов на обновление токенов
-    if (!request?.url?.startsWith('https://shiki') || request?.params?.get('refresh_token')) {
-        return next(request);
     }
 
     return next(request).pipe(
@@ -98,8 +121,7 @@ export const shikimoriApiInterceptor: HttpInterceptorFn = (request, next) => {
                 shikimoriBearerToken;
 
             const isGenericForbiddenReq = error instanceof HttpErrorResponse &&
-                error.status === HttpStatusCode.Forbidden &&
-                shikimoriBearerToken;
+                error.status === HttpStatusCode.Forbidden;
 
             const isTokensManuallyDeleted = error instanceof HttpErrorResponse &&
                 error.status === HttpStatusCode.Unauthorized &&

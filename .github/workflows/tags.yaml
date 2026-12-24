@@ -1,25 +1,20 @@
 name: "Build new tag"
 
 on:
-    push:
-        tags:
-            - 'v[0-9]+.[0-9]+.[0-9]+'
-
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
 
 jobs:
   build:
     strategy:
-        matrix:
-            manifest: ['v2', 'v3']
+      fail-fast: false
+      matrix:
+        manifest: ['v2', 'v3']
 
     runs-on: ubuntu-latest
+    name: Build (${{ matrix.manifest }})
 
-    permissions:
-      checks: write
-      pull-requests: write
-      contents: write
-
-    name: Tags CI
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -36,19 +31,19 @@ jobs:
       - name: Make .env
         uses: SpicyPizza/create-envfile@v2.0
         with:
-            file_name: .env
-            envkey_NODE_ENV: 'production'
-            envkey_MANIFEST_VERSION: ${{ matrix.manifest }}
-            envkey_PLATFORM_TARGET: 'web-extension'
-            envkey_KODIK_API_URI: ${{ secrets.KODIK_API_URI }}
-            envkey_KODIK_AUTH_TOKEN: ${{ secrets.KODIK_AUTH_TOKEN }}
-            envkey_SHIKIMORI_API_URI: ${{ secrets.SHIKIMORI_API_URI }}
-            envkey_SHIKIMORI_CLIENT_ID: ${{ secrets.SHIKIMORI_CLIENT_ID }}
-            envkey_SHIKIMORI_CLIENT_SECRET: ${{ secrets.SHIKIMORI_CLIENT_SECRET }}
-            envkey_SHIKIMORI_EPISODE_NOTIFICATION_TOKEN: ${{ secrets.SHIKIMORI_EPISODE_NOTIFICATION_TOKEN }}
-            envkey_SMARTHARD_API_URI: ${{ secrets.SMARTHARD_API_URI }}
-            envkey_SMARTHARD_CLIENT_ID: ${{ secrets.SMARTHARD_CLIENT_ID }}
-            envkey_SMARTHARD_CLIENT_SECRET: ${{ secrets.SMARTHARD_CLIENT_SECRET }}
+          file_name: .env
+          envkey_NODE_ENV: 'production'
+          envkey_MANIFEST_VERSION: ${{ matrix.manifest }}
+          envkey_PLATFORM_TARGET: 'web-extension'
+          envkey_KODIK_API_URI: ${{ secrets.KODIK_API_URI }}
+          envkey_KODIK_AUTH_TOKEN: ${{ secrets.KODIK_AUTH_TOKEN }}
+          envkey_SHIKIMORI_API_URI: ${{ secrets.SHIKIMORI_API_URI }}
+          envkey_SHIKIMORI_CLIENT_ID: ${{ secrets.SHIKIMORI_CLIENT_ID }}
+          envkey_SHIKIMORI_CLIENT_SECRET: ${{ secrets.SHIKIMORI_CLIENT_SECRET }}
+          envkey_SHIKIMORI_EPISODE_NOTIFICATION_TOKEN: ${{ secrets.SHIKIMORI_EPISODE_NOTIFICATION_TOKEN }}
+          envkey_SMARTHARD_API_URI: ${{ secrets.SMARTHARD_API_URI }}
+          envkey_SMARTHARD_CLIENT_ID: ${{ secrets.SMARTHARD_CLIENT_ID }}
+          envkey_SMARTHARD_CLIENT_SECRET: ${{ secrets.SMARTHARD_CLIENT_SECRET }}
 
       - name: Generate Angular Environment
         run: npm run set-env
@@ -57,18 +52,56 @@ jobs:
         run: npm run build:prod
 
       - name: Create artifact
-        run: cd dist/ && zip -qr9 ../shikicinema-${{ github.ref_name }}-${{ matrix.manifest == 'v2' && 'firefox' || 'chrome' }}.zip . && cd -
+        run: |
+          cd dist/
+          zip -qr9 ../shikicinema-${{ github.ref_name }}-${{ matrix.manifest == 'v2' && 'firefox' || 'chrome' }}.zip .
+          cd -
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: extension-${{ matrix.manifest }}
+          path: shikicinema-*.zip
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    name: Create GitHub Release
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
 
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            shikicinema-*.zip
+          files: artifacts/shikicinema-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  publish-amo:
+    needs: release
+    runs-on: ubuntu-latest
+    name: Publish to AMO
+    steps:
+      - name: Download v2 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: extension-v2
+          path: artifacts
+
+      - name: Unpack v2 artifact
+        run: |
+          mkdir -p dist
+          unzip -o artifacts/shikicinema-*.zip -d dist
+
       - name: Sign and publish to AMO
-        if: matrix.manifest == 'v2'
         run: |
           npx web-ext sign \
             --channel=listed \
@@ -76,8 +109,18 @@ jobs:
             --api-secret=${{ secrets.AMO_API_SECRET }} \
             --source-dir=dist/
 
+  publish-cws:
+    needs: release
+    runs-on: ubuntu-latest
+    name: Publish to CWS
+    steps:
+      - name: Download v3 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: extension-v3
+          path: dist
+
       - name: Publish to CWS
-        if: matrix.manifest == 'v3'
         working-directory: dist
         env:
           EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
@@ -86,4 +129,4 @@ jobs:
           REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
           PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
         run: |
-          npx chrome-webstore-upload-cli@4
+          npx chrome-webstore-upload-cli@4 --source "shikicinema-${{ github.ref_name }}-chrome.zip"
